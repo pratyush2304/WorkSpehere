@@ -49,3 +49,8 @@ npm run dev
 ```
 
 The Vite dev server runs on `http://localhost:5173` and proxies `/api` and `/socket.io` to `http://localhost:4000`.
+
+## Deployment (Vercel + Render/Railway)
+
+- **Frontend (Vercel)**: Root `vercel.json` is preconfigured to install and build `client/` into `client/dist`. In Vercel Project Settings → Environment Variables, set `VITE_API_URL` and `VITE_SOCKET_URL` to your deployed backend URL (e.g. `https://worksphere-api.onrender.com`).
+- **Backend (Render / Railway / Fly.io)**: Socket.IO requires a persistent Node.js server (not Vercel Serverless Functions). Set Root Directory to `server` (or build from root with `npm --prefix server install && npm --prefix server run build`), configure `DATABASE_URL`, `JWT_SECRET`, and your LLM key (`OPENAI_API_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY`), run `npx prisma db push`, and start with `npm run start`.
