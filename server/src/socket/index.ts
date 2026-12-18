@@ -4,6 +4,7 @@ import type {
   ClientToServerEvents,
   ServerToClientEvents,
 } from '../../../shared/types.js';
+import { corsOptions } from '../config/cors.js';
 import { prisma } from '../prisma/client.js';
 import type { AuthenticatedUser } from '../types/express.js';
 import { verifyToken } from '../utils/jwt.js';
@@ -27,10 +28,7 @@ export function projectRoom(projectId: string): string {
 
 export function initSocket(httpServer: http.Server): WorkSphereIO {
   const io: WorkSphereIO = new Server(httpServer, {
-    cors: {
-      origin: '*',
-      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    },
+    cors: corsOptions,
   });
 
   io.use((socket, next) => {

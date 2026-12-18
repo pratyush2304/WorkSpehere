@@ -4,6 +4,7 @@ import type {
   CreateOrgInput,
   OrganizationDTO,
   TeamMemberDTO,
+  UpdateMemberRoleInput,
 } from '../../../shared/types.js';
 import { prisma } from '../prisma/client.js';
 
@@ -146,6 +147,112 @@ export async function addMember(
         createdAt: targetUser.createdAt.toISOString(),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateMemberRole(
+  req: Request<{ orgId: string; userId: string }, unknown, UpdateMemberRoleInput>,
+  res: Response<TeamMemberDTO | { error: string }>,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { orgId, userId } = req.params;
+    const org = await prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { ownerId: true },
+    });
+
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    if (org.ownerId === userId && req.body.role !== 'ADMIN') {
+      res.status(400).json({ error: 'Organization owner must remain an ADMIN' });
+      return;
+    }
+
+    const existing = await prisma.teamMember.findUnique({
+      where: { userId_organizationId: { userId, organizationId: orgId } },
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Member not found in this organization' });
+      return;
+    }
+
+    if (existing.role === 'ADMIN' && req.body.role === 'MEMBER') {
+      const adminCount = await prisma.teamMember.count({
+        where: { organizationId: orgId, role: 'ADMIN' },
+      });
+      if (adminCount <= 1) {
+        res.status(400).json({ error: 'Organization must have at least one ADMIN' });
+        return;
+      }
+    }
+
+    const updated = await prisma.teamMember.update({
+      where: { userId_organizationId: { userId, organizationId: orgId } },
+      data: { role: req.body.role },
+      include: {
+        user: { select: { id: true, email: true, name: true, createdAt: true } },
+      },
+    });
+
+    res.status(200).json({
+      userId: updated.userId,
+      organizationId: updated.organizationId,
+      role: updated.role,
+      user: {
+        id: updated.user.id,
+        email: updated.user.email,
+        name: updated.user.name,
+        createdAt: updated.user.createdAt.toISOString(),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function removeMember(
+  req: Request<{ orgId: string; userId: string }>,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { orgId, userId } = req.params;
+    const org = await prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { ownerId: true },
+    });
+
+    if (!org) {
+      res.status(404).json({ error: 'Organization not found' });
+      return;
+    }
+
+    if (org.ownerId === userId) {
+      res.status(400).json({ error: 'Cannot remove the organization owner' });
+      return;
+    }
+
+    const existing = await prisma.teamMember.findUnique({
+      where: { userId_organizationId: { userId, organizationId: orgId } },
+    });
+
+    if (!existing) {
+      res.status(404).json({ error: 'Member not found in this organization' });
+      return;
+    }
+
+    await prisma.teamMember.delete({
+      where: { userId_organizationId: { userId, organizationId: orgId } },
+    });
+
+    res.status(204).send();
   } catch (err) {
     next(err);
   }

@@ -81,6 +81,10 @@ export interface AddMemberInput {
   role?: TeamRole;
 }
 
+export interface UpdateMemberRoleInput {
+  role: TeamRole;
+}
+
 export interface CreateProjectInput {
   title: string;
   description?: string;

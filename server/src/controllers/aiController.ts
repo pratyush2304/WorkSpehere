@@ -11,12 +11,14 @@ const aiSummarySchema = z.object({
   recommendedNextSteps: z.array(z.string()).min(1).max(5),
 });
 
+const LLM_TIMEOUT_MS = 15_000;
+
 function createLlmClient(): { client: OpenAI; model: string } | null {
   const customModel = process.env.AI_MODEL?.trim();
 
   if (process.env.OPENAI_API_KEY) {
     return {
-      client: new OpenAI({ apiKey: process.env.OPENAI_API_KEY }),
+      client: new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: LLM_TIMEOUT_MS }),
       model: customModel || 'gpt-4o-mini',
     };
   }
@@ -26,6 +28,7 @@ function createLlmClient(): { client: OpenAI; model: string } | null {
       client: new OpenAI({
         apiKey: process.env.GROQ_API_KEY,
         baseURL: 'https://api.groq.com/openai/v1',
+        timeout: LLM_TIMEOUT_MS,
       }),
       model: customModel || 'openai/gpt-oss-20b',
     };
@@ -36,6 +39,7 @@ function createLlmClient(): { client: OpenAI; model: string } | null {
       client: new OpenAI({
         apiKey: process.env.GEMINI_API_KEY,
         baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+        timeout: LLM_TIMEOUT_MS,
       }),
       model: customModel || 'gemini-2.5-flash',
     };

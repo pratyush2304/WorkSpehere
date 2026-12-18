@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Trash2, X } from 'lucide-react';
+import axios from 'axios';
 import type {
   CreateTaskInput,
   TaskDTO,
@@ -42,11 +43,24 @@ export function TaskModal({
   const [assigneeId, setAssigneeId] = useState<string>(task?.assigneeId ?? '');
   const [deadline, setDeadline] = useState<string>(toDatetimeLocalValue(task?.deadline ?? null));
   const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || saving) return;
     setSaving(true);
+    setError(null);
     try {
       const isoDeadline = deadline ? new Date(deadline).toISOString() : null;
       if (task) {
@@ -69,35 +83,67 @@ export function TaskModal({
         });
       }
       onClose();
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? ((err.response?.data as { error?: string } | undefined)?.error ?? 'Failed to save task')
+        : 'Failed to save task';
+      setError(message);
     } finally {
       setSaving(false);
     }
   }
 
   async function handleDelete() {
-    if (!task) return;
+    if (!task || saving) return;
     setSaving(true);
+    setError(null);
     try {
       await onDelete(task.id);
       onClose();
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? ((err.response?.data as { error?: string } | undefined)?.error ?? 'Failed to delete task')
+        : 'Failed to delete task';
+      setError(message);
+      setConfirmingDelete(false);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+      onClick={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="task-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-xl dark:border-zinc-800 dark:bg-zinc-900"
+      >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-semibold">{task ? 'Edit Task' : 'New Task'}</h3>
+          <h3 id="task-modal-title" className="text-sm font-semibold">
+            {task ? 'Edit Task' : 'New Task'}
+          </h3>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close modal"
             className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {error && (
+          <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
@@ -107,6 +153,7 @@ export function TaskModal({
             <input
               type="text"
               required
+              autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Implement OAuth callback..."
@@ -160,7 +207,7 @@ export function TaskModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                 Assignee
@@ -192,17 +239,38 @@ export function TaskModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex items-center justify-between gap-2 pt-2">
             {task ? (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleDelete}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+              confirmingDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleDelete()}
+                    className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setConfirmingDelete(false)}
+                    className="rounded-lg px-2 py-1.5 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setConfirmingDelete(true)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              )
             ) : (
               <span />
             )}
