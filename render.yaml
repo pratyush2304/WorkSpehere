@@ -9,7 +9,7 @@ services:
     name: worksphere-api
     runtime: node
     plan: free
-    buildCommand: cd server && npm install && npm run build
+    buildCommand: cd server && npm install --include=dev && npm run build
     startCommand: cd server && npx prisma db push --skip-generate && npm run start
     healthCheckPath: /api/health
     envVars:
